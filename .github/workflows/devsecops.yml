@@ -1,0 +1,200 @@
+# =====================================================================
+#  CHAINE DEVSECOPS - etat "APRES"
+#  Projet : Audit de conformite aux standards de securite (ENSA Beni Mellal)
+#  Fichier a placer dans : .github/workflows/devsecops.yml
+#
+#  Chaque job correspond a une exigence de la grille d'audit :
+#    secrets     -> N.8   (SSDF PW.7   / ISO 8.24)
+#    sast        -> N.9   (SSDF PW.7.2 / ISO 8.28)
+#    sca         -> N.12 et N.13 (SSDF PS.3.2, PW.4.4 / ISO 8.8)
+#    iac         -> N.21  (SSDF PO.5.2 / ISO 8.9)
+#    image_dast  -> N.17 et N.22 (SSDF PW.8.2, PW.4.4 / ISO 8.29, 8.8)
+#
+#  NOTE METHODOLOGIQUE :
+#  Ce premier passage est volontairement en mode DECOUVERTE : les outils
+#  rapportent sans bloquer (continue-on-error). On mesure d'abord l'ampleur
+#  des ecarts, puis on definit les seuils bloquants (exigence N.18).
+#  Pour rendre un controle bloquant : supprimer sa ligne "continue-on-error".
+# =====================================================================
+
+name: DevSecOps (apres)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Exigence N.24 : principe du moindre privilege
+permissions:
+  contents: read
+
+jobs:
+
+  # ---------------------------------------------------------------
+  # CODE - Detection des secrets en dur          (exigence N.8)
+  # ---------------------------------------------------------------
+  secrets:
+    name: Code - Secrets (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le code avec tout l'historique
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # un secret supprime reste dans l'historique Git
+
+      - name: Analyse Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------
+  # CODE - Analyse statique du code source       (exigence N.9)
+  # ---------------------------------------------------------------
+  sast:
+    name: Code - SAST (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer Semgrep
+        run: pip install semgrep==1.142.0
+
+      - name: Analyse Semgrep
+        continue-on-error: true
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config p/django \
+            --config p/secrets \
+            --sarif --output semgrep.sarif \
+            --error
+
+      - name: Resume lisible des resultats
+        if: always()
+        continue-on-error: true
+        run: semgrep scan --config p/python --config p/django --config p/secrets --text --output semgrep.txt || true
+
+      - name: Conserver le rapport comme preuve
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-semgrep
+          path: |
+            semgrep.sarif
+            semgrep.txt
+
+  # ---------------------------------------------------------------
+  # BUILD - Dependances vulnerables et SBOM   (exigences N.12, N.13)
+  # ---------------------------------------------------------------
+  sca:
+    name: Build - SCA et SBOM (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Produire le SBOM (format CycloneDX)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Scanner les dependances vulnerables
+        uses: aquasecurity/trivy-action@0.36.0
+        continue-on-error: true
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          output: trivy-dependances.txt
+
+      - name: Conserver le SBOM et le rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-et-dependances
+          path: |
+            sbom.cdx.json
+            trivy-dependances.txt
+
+  # ---------------------------------------------------------------
+  # RELEASE - Configuration d'infrastructure     (exigence N.21)
+  # ---------------------------------------------------------------
+  iac:
+    name: Release - Configuration (Trivy config)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Analyser le Dockerfile et les fichiers de configuration
+        uses: aquasecurity/trivy-action@0.36.0
+        continue-on-error: true
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "1"
+          format: table
+          output: trivy-config.txt
+
+      - name: Conserver le rapport
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-configuration
+          path: trivy-config.txt
+
+  # ---------------------------------------------------------------
+  # RELEASE + TEST - Image conteneur et DAST  (exigences N.22, N.17)
+  # ---------------------------------------------------------------
+  image_dast:
+    name: Release/Test - Image et DAST
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'image
+        run: docker build -t pygoat:${{ github.sha }} .
+
+      - name: Scanner l'image conteneur
+        uses: aquasecurity/trivy-action@0.36.0
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: pygoat:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          output: trivy-image.txt
+
+      - name: Demarrer l'application
+        run: |
+          docker run -d --name pygoat -p 8000:8000 pygoat:${{ github.sha }}
+          sleep 25
+          curl -f http://localhost:8000/ || (docker logs pygoat && exit 1)
+
+      - name: Test dynamique OWASP ZAP (baseline)
+        continue-on-error: true
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --network host -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8000 \
+            -r zap-rapport.html -J zap-rapport.json -I
+
+      - name: Conserver les rapports comme preuves
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-et-dast
+          path: |
+            trivy-image.txt
+            zap/

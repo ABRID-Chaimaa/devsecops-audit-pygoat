@@ -1,0 +1,43 @@
+# =====================================================================
+#  OPENSSF SCORECARD - mesure automatique de l'audit
+#  Fichier a placer dans : .github/workflows/scorecard.yml
+#
+#  Donne une note sur 10 des bonnes pratiques du depot.
+#  Sert d'indicateur externe pour la comparaison AVANT / APRES.
+#  Alimente les exigences N.6, N.7, N.16, N.24 et N.30 de la grille.
+# =====================================================================
+
+name: Scorecard (mesure d'audit)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analyse:
+    name: Analyse Scorecard
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Executer Scorecard
+        uses: ossf/scorecard-action@v2.5.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: false
+
+      - name: Conserver le resultat comme preuve
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scorecard
+          path: scorecard.sarif
