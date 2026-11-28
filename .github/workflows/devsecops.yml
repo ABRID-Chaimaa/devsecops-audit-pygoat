@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Produire le SBOM (format CycloneDX)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -103,7 +103,7 @@ jobs:
           output: sbom.cdx.json
 
       - name: Scanner les dependances vulnerables
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: fs
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Analyser le Dockerfile et les fichiers de configuration
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: config
@@ -164,7 +164,7 @@ jobs:
         run: docker build -t pygoat:${{ github.sha }} .
 
       - name: Scanner l'image conteneur
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: image
