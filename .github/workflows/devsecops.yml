@@ -43,11 +43,53 @@ jobs:
         with:
           fetch-depth: 0   # un secret supprime reste dans l'historique Git
 
-      - name: Analyse Gitleaks
-        uses: gitleaks/gitleaks-action@v2
+      # CONSTAT D'AUDIT : l'action gitleaks-action@v2 n'analyse que les
+      # commits du push en cours ("1 commits scanned"), donc jamais le code
+      # existant. On execute donc l'outil directement, sur deux perimetres :
+      # l'ensemble des fichiers, puis tout l'historique du depot.
+      - name: Analyse Gitleaks - fichiers du depot
         continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p rapports
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source=/repo --no-git \
+            --config=/repo/.gitleaks.toml \
+            --report-format=json --report-path=/repo/rapports/gitleaks-fichiers.json \
+            --redact --exit-code 0
+
+      - name: Analyse Gitleaks - historique Git
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source=/repo \
+            --config=/repo/.gitleaks.toml \
+            --report-format=json --report-path=/repo/rapports/gitleaks-historique.json \
+            --redact --exit-code 0
+
+      - name: Resume des secrets detectes
+        if: always()
+        run: |
+          for f in rapports/gitleaks-*.json; do
+            echo "===== $f ====="
+            python3 - "$f" <<'EOPY'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+          except Exception as e:
+              print("rapport illisible :", e); raise SystemExit(0)
+          print(len(d), "secret(s) detecte(s)")
+          for x in d[:40]:
+              print(f"  [{x.get('RuleID')}] {x.get('File')} ligne {x.get('StartLine')}")
+          EOPY
+          done
+
+      - name: Conserver les rapports comme preuve
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-gitleaks
+          if-no-files-found: error
+          path: rapports/
 
   # ---------------------------------------------------------------
   # CODE - Analyse statique du code source       (exigence N.9)
@@ -58,30 +100,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Le runner GitHub embarque Python 3.14, sur lequel une dependance de
-      # Semgrep ne s'importe pas. On fige donc Python 3.11 pour cette etape.
-      - name: Installer Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Installer Semgrep
-        run: pip install semgrep==1.142.0
-
-      - name: Analyse Semgrep
+      # L'installation par pip echoue (conflit entre deux dependances de
+      # Semgrep). L'image Docker officielle embarque ses dependances et
+      # s'execute independamment du Python du serveur.
+      - name: Analyse Semgrep - rapport SARIF
         continue-on-error: true
         run: |
-          semgrep scan \
-            --config p/python \
-            --config p/django \
-            --config p/secrets \
-            --sarif --output semgrep.sarif \
-            --error
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.142.0 \
+            semgrep scan --config p/python --config p/django --config p/secrets \
+            --sarif --output semgrep.sarif --metrics=off
 
-      - name: Resume lisible des resultats
+      - name: Analyse Semgrep - rapport lisible
         if: always()
         continue-on-error: true
-        run: semgrep scan --config p/python --config p/django --config p/secrets --text --output semgrep.txt || true
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.142.0 \
+            semgrep scan --config p/python --config p/django --config p/secrets \
+            --text --output semgrep.txt --metrics=off
+          echo "===== EXTRAIT DU RAPPORT ====="
+          head -n 60 semgrep.txt || true
 
       - name: Conserver le rapport comme preuve
         if: always()
