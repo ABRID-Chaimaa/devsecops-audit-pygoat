@@ -2,9 +2,13 @@
 #  OPENSSF SCORECARD - mesure automatique de l'audit
 #  Fichier a placer dans : .github/workflows/scorecard.yml
 #
-#  Donne une note sur 10 des bonnes pratiques du depot.
+#  Donne une note sur 10 des bonnes pratiques du depot, check par check.
 #  Sert d'indicateur externe pour la comparaison AVANT / APRES.
 #  Alimente les exigences N.6, N.7, N.16, N.24 et N.30 de la grille.
+#
+#  Le format JSON est utilise (et non SARIF) car il contient la note
+#  globale et le detail de TOUS les controles, et pas seulement ceux
+#  qui ont remonte une alerte.
 # =====================================================================
 
 name: Scorecard (mesure d'audit)
@@ -31,13 +35,26 @@ jobs:
       - name: Executer Scorecard
         uses: ossf/scorecard-action@v2.5.0
         with:
-          results_file: scorecard.sarif
-          results_format: sarif
+          results_file: scorecard.json
+          results_format: json
           publish_results: false
+
+      - name: Afficher la note dans le journal
+        if: always()
+        run: |
+          echo "===== NOTE GLOBALE ET DETAIL DES CONTROLES ====="
+          python3 - <<'PY'
+          import json
+          d = json.load(open("scorecard.json"))
+          print("Note globale :", d.get("score"), "/ 10")
+          print()
+          for c in sorted(d.get("checks", []), key=lambda x: (x.get("score") is None, x.get("score", 0))):
+              print(f"{c['name']:<28} {str(c.get('score')):>4} / 10   {c.get('reason','')[:90]}")
+          PY
 
       - name: Conserver le resultat comme preuve
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: scorecard
-          path: scorecard.sarif
+          path: scorecard.json
