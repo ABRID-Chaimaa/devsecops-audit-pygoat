@@ -1,0 +1,40 @@
+# =====================================================================
+#  REGLES GITLEAKS PERSONNALISEES
+#  Fichier a placer a la racine du depot sous le nom : .gitleaks.toml
+#
+#  Constat d'audit : avec sa configuration par defaut, Gitleaks n'a
+#  detecte aucun secret, alors que pygoat/settings.py contient une
+#  SECRET_KEY Django en dur. Les regles par defaut ne couvrent que les
+#  formats de fournisseurs connus (AWS, Stripe, GitHub...), pas les
+#  secrets applicatifs.
+#
+#  Ce fichier etend les regles par defaut pour couvrir ce cas.
+#  Exigence N.8 de la grille (SSDF PW.7 / ISO 27001 8.24).
+# =====================================================================
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "django-secret-key"
+description = "Cle secrete Django en dur dans le code"
+regex = '''(?i)SECRET_KEY\s*=\s*['"][^'"\s]{20,}['"]'''
+tags = ["django", "secret", "cle-applicative"]
+
+[[rules]]
+id = "django-debug-true"
+description = "Mode DEBUG active dans la configuration"
+regex = '''(?i)^\s*DEBUG\s*=\s*True'''
+tags = ["django", "configuration"]
+
+[[rules]]
+id = "secret-cookie-key"
+description = "Cle de signature de cookie en dur"
+regex = '''(?i)(SECRET_COOKIE_KEY|COOKIE_SECRET)\s*=\s*['"][^'"\s]+['"]'''
+tags = ["cookie", "secret"]
+
+[[rules]]
+id = "donnee-sensible-en-dur"
+description = "Donnee marquee sensible ecrite en dur"
+regex = '''(?i)SENSITIVE_DATA\s*=\s*['"][^'"\s]+['"]'''
+tags = ["secret"]
