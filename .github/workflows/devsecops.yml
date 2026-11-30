@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Recuperer le code avec tout l'historique
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0   # un secret supprime reste dans l'historique Git
 
@@ -85,7 +85,7 @@ jobs:
 
       - name: Conserver les rapports comme preuve
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rapport-gitleaks
           if-no-files-found: error
@@ -98,7 +98,7 @@ jobs:
     name: Code - SAST (Semgrep)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # L'installation par pip echoue (conflit entre deux dependances de
       # Semgrep). L'image Docker officielle embarque ses dependances et
@@ -122,7 +122,7 @@ jobs:
 
       - name: Conserver le rapport comme preuve
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rapport-semgrep
           if-no-files-found: error   # un rapport absent doit etre visible
@@ -137,10 +137,10 @@ jobs:
     name: Build - SCA et SBOM (Trivy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Produire le SBOM (format CycloneDX)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -148,7 +148,7 @@ jobs:
           output: sbom.cdx.json
 
       - name: Scanner les dependances vulnerables
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           scan-type: fs
@@ -162,7 +162,7 @@ jobs:
 
       - name: Conserver le SBOM et le rapport
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sbom-et-dependances
           path: |
@@ -176,10 +176,10 @@ jobs:
     name: Release - Configuration (Trivy config)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Analyser le Dockerfile et les fichiers de configuration
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           scan-type: config
@@ -191,7 +191,7 @@ jobs:
 
       - name: Conserver le rapport
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rapport-configuration
           path: trivy-config.txt
@@ -203,13 +203,13 @@ jobs:
     name: Release/Test - Image et DAST
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Construire l'image
         run: docker build -t pygoat:${{ github.sha }} .
 
       - name: Scanner l'image conteneur
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         continue-on-error: true
         with:
           scan-type: image
@@ -237,7 +237,7 @@ jobs:
 
       - name: Conserver les rapports comme preuves
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: image-et-dast
           path: |
