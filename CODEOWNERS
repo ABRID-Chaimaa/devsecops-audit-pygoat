@@ -1,0 +1,26 @@
+# Responsabilités de revue
+#
+# Toute modification des fichiers listés ci-dessous requiert la revue de la
+# personne ou de l'équipe désignée, avant fusion sur la branche principale.
+#
+# Exigences de la grille d'audit : n°1 (rôles et responsabilités) et n°7 (revue obligatoire)
+# Référentiels : NIST SSDF PO.2.1 — ISO/IEC 27001:2022 5.2, 8.28, 8.32
+
+# Par défaut, toute modification est revue par la responsable du dépôt
+*                           @ABRID-Chaimaa
+
+# La chaîne de construction et de livraison est le coeur du périmètre audité :
+# toute modification y est soumise à revue, sans exception.
+/.github/workflows/         @ABRID-Chaimaa
+/.github/dependabot.yml     @ABRID-Chaimaa
+/.gitleaks.toml             @ABRID-Chaimaa
+
+# Configuration du conteneur et dépendances
+/Dockerfile                 @ABRID-Chaimaa
+/docker-compose.yml         @ABRID-Chaimaa
+/requirements.txt           @ABRID-Chaimaa
+
+# Documents de gouvernance
+/SECURITY.md                @ABRID-Chaimaa
+/CODEOWNERS                 @ABRID-Chaimaa
+/docs/                      @ABRID-Chaimaa
